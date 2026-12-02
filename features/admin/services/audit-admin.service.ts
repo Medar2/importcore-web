@@ -28,10 +28,13 @@ export interface AuditLogRow {
   metadata?: AuditLogMetadata | null
 }
 
-interface AuditLogsResponse {
+export interface AuditLogsResponse {
   success: boolean
   data: AuditLogRow[]
   count: number
+  total: number
+  page: number
+  limit: number
 }
 
 export interface SessionAuditRow {
@@ -54,7 +57,7 @@ export interface SessionAuditRow {
   durationMs: number
 }
 
-interface SessionsResponse {
+export interface SessionsResponse {
   success: boolean
   data: SessionAuditRow[]
   total: number
@@ -77,9 +80,12 @@ export interface SessionSummaryRow {
   totalDurationMs: number
 }
 
-interface SummaryResponse {
+export interface SummaryResponse {
   success: boolean
   data: SessionSummaryRow[]
+  total: number
+  page: number
+  limit: number
 }
 
 export interface AuditLogFilters {
@@ -89,6 +95,8 @@ export interface AuditLogFilters {
   result?: 'success' | 'failure' | 'denied'
   startDate?: string
   endDate?: string
+  page?: number
+  limit?: number
 }
 
 function auditQuery(filters?: AuditLogFilters): string {
@@ -99,13 +107,15 @@ function auditQuery(filters?: AuditLogFilters): string {
   if (filters?.result) q.set('result', filters.result)
   if (filters?.startDate) q.set('startDate', filters.startDate)
   if (filters?.endDate) q.set('endDate', filters.endDate)
+  if (filters?.page) q.set('page', String(filters.page))
+  if (filters?.limit) q.set('limit', String(filters.limit))
   const qs = q.toString()
   return qs ? `?${qs}` : ''
 }
 
 export const auditAdminService = {
   list: (filters?: AuditLogFilters) =>
-    apiGet<AuditLogsResponse>(`/audit/logs${auditQuery(filters)}`).then((r) => r.data),
+    apiGet<AuditLogsResponse>(`/audit/logs${auditQuery(filters)}`),
 
   listSessions: (params?: {
     userId?: string
@@ -138,13 +148,18 @@ export const auditAdminService = {
     ).then((r) => r.data)
   },
 
-  sessionSummary: (params?: { startDate?: string; endDate?: string }) => {
+  sessionSummary: (params?: {
+    startDate?: string
+    endDate?: string
+    page?: number
+    limit?: number
+  }) => {
     const q = new URLSearchParams()
     if (params?.startDate) q.set('startDate', params.startDate)
     if (params?.endDate) q.set('endDate', params.endDate)
+    if (params?.page) q.set('page', String(params.page))
+    if (params?.limit) q.set('limit', String(params.limit))
     const qs = q.toString()
-    return apiGet<SummaryResponse>(`/audit/sessions/summary${qs ? `?${qs}` : ''}`).then(
-      (r) => r.data,
-    )
+    return apiGet<SummaryResponse>(`/audit/sessions/summary${qs ? `?${qs}` : ''}`)
   },
 }

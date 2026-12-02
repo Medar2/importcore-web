@@ -1,12 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Loader2, MonitorSmartphone, Search } from 'lucide-react'
 import { fmtDateTime, fmtDuration } from '@/features/auth/utils/format'
 import {
   auditAdminService,
   type SessionAuditRow,
 } from '../services/audit-admin.service'
+import { AuditPagination } from './audit-pagination'
+
+const PAGE_SIZES = [10, 20, 50, 100]
 
 const reasonCls: Record<string, string> = {
   LOGOUT: 'bg-muted text-muted-foreground',
@@ -17,36 +20,63 @@ const reasonCls: Record<string, string> = {
 }
 
 export function SessionAuditList() {
-  const [sessions, setSessions] = useState<SessionAuditRow[] | null>(null)
+  const [sessions, setSessions] = useState<SessionAuditRow[]>([])
   const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [userId, setUserId] = useState('')
   const [filter, setFilter] = useState<'all' | 'active' | 'closed'>('all')
-
-  function load() {
-    setSessions(null)
-    setError(null)
-    auditAdminService
-      .listSessions({
-        userId: userId.trim() || undefined,
-        isActive: filter === 'all' ? undefined : filter === 'active',
-        limit: 200,
-      })
-      .then((r) => {
-        setSessions(r.data)
-        setTotal(r.total)
-      })
-      .catch((e: Error) => setError(e.message))
-  }
+  const [appliedFilters, setAppliedFilters] = useState<{
+    userId?: string
+    isActive?: boolean
+  }>({})
+  const [searchTick, setSearchTick] = useState(0)
 
   useEffect(() => {
-    load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- carga inicial
-  }, [])
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+
+    auditAdminService
+      .listSessions({
+        ...appliedFilters,
+        page,
+        limit: pageSize,
+      })
+      .then((r) => {
+        if (cancelled) return
+        setSessions(r.data)
+        setTotal(r.total)
+        const pages = Math.max(1, Math.ceil(r.total / pageSize))
+        if (page > pages) setPage(pages)
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [appliedFilters, page, pageSize, searchTick])
+
+  function handleSearch(e: FormEvent) {
+    e.preventDefault()
+    setAppliedFilters({
+      userId: userId.trim() || undefined,
+      isActive: filter === 'all' ? undefined : filter === 'active',
+    })
+    setPage(1)
+    setSearchTick((t) => t + 1)
+  }
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row">
         <input
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
@@ -63,33 +93,33 @@ export function SessionAuditList() {
           <option value="closed">Cerradas</option>
         </select>
         <button
-          type="button"
-          onClick={load}
-          className="flex items-center justify-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium text-primary"
+          type="submit"
+          disabled={loading}
+          className="flex items-center justify-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium text-primary disabled:opacity-50"
         >
           <Search className="size-4" />
           Buscar
         </button>
-      </div>
+      </form>
 
       {error && (
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
-      {!sessions && !error && (
+      {loading && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Cargando sesiones…
         </p>
       )}
-      {sessions && (
-        <p className="text-xs text-muted-foreground">
-          {total} sesión(es)
+      {!loading && !error && sessions.length === 0 && (
+        <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          Sin sesiones para esos filtros.
         </p>
       )}
 
       <ul className="space-y-2">
-        {(sessions ?? []).map((s) => (
+        {sessions.map((s) => (
           <li
             key={s.id}
             className="rounded-xl border border-border bg-card p-3 text-xs"
@@ -132,6 +162,20 @@ export function SessionAuditList() {
           </li>
         ))}
       </ul>
+
+      <AuditPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        itemLabel="sesión(es)"
+        pageSizes={PAGE_SIZES}
+        loading={loading}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
+      />
     </div>
   )
 }
