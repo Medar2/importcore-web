@@ -1,8 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import Link from 'next/link'
+import { Loader2, Package, Plus } from 'lucide-react'
 import { apiGet, apiPost } from '@/lib/api'
+import { withPermission } from '@/features/auth/components/permission-gate'
+import { useCurrentUser } from '@/features/auth/hooks/use-current-user'
+import { IMPORTCORE_PERMS, can } from '@/features/auth/utils/permissions'
 
 interface Product {
   id: string
@@ -14,7 +18,8 @@ interface Product {
   boxHeightM: string
   boxGrossWeightKg: string | null
   unitFobPriceUsd: string | null
-  vendor?: { name: string } | null
+  imageUrls?: string[]
+  vendor?: { id?: string; name: string } | null
   tariffHeading?: { hsCode: string; description: string } | null
 }
 
@@ -27,7 +32,9 @@ const EMPTY = {
   boxGrossWeightKg: '', unitFobPriceUsd: '', tariffHeadingId: '',
 }
 
-export default function ProductsPage() {
+function ProductsPageContent() {
+  const { user } = useCurrentUser()
+  const canWrite = can(user, IMPORTCORE_PERMS.PRODUCTS_WRITE)
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -73,16 +80,18 @@ export default function ProductsPage() {
     <main className="min-h-dvh bg-background pb-10">
       <header className="sticky top-14 z-10 flex items-center justify-between border-b border-border bg-card px-4 py-3">
         <h1 className="font-bold">Productos</h1>
-        <button onClick={() => setShowForm((v) => !v)} className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">
-          <Plus className="size-4" /> Nuevo
-        </button>
+        {canWrite && (
+          <button onClick={() => setShowForm((v) => !v)} className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">
+            <Plus className="size-4" /> Nuevo
+          </button>
+        )}
       </header>
 
       <div className="mx-auto max-w-3xl space-y-3 p-4">
-        {showForm && (
+        {showForm && canWrite && (
           <form onSubmit={create} className="rounded-xl border border-border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">Nuevo producto</h2>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input className={inputCls} placeholder="SKU *" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required />
               <input className={inputCls} placeholder="Descripción *" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required />
               <input className={inputCls} type="number" min={1} placeholder="Unidades/caja" value={form.unitsPerBox} onChange={(e) => setForm({ ...form, unitsPerBox: e.target.value })} />
@@ -104,10 +113,24 @@ export default function ProductsPage() {
 
         {!loading && products.map((p) => (
           <article key={p.id} className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-semibold">{p.sku}</p>
-                <p className="text-xs text-muted-foreground">{p.description}</p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+                  {p.imageUrls?.[0] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.imageUrls[0]} alt={p.description} className="size-full object-cover" />
+                  ) : (
+                    <Package className="size-5 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <Link href={`/products/${p.id}`} className="font-semibold text-primary hover:underline">
+                    {p.sku}
+                  </Link>
+                  <Link href={`/products/${p.id}`} className="block truncate text-xs text-muted-foreground hover:text-foreground">
+                    {p.description}
+                  </Link>
+                </div>
               </div>
               <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                 {cbm(p)} CBM/caja
@@ -116,7 +139,18 @@ export default function ProductsPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               {p.unitsPerBox} unid/caja
               {p.unitFobPriceUsd ? ` · FOB $${Number(p.unitFobPriceUsd).toFixed(2)}` : ''}
-              {p.vendor ? ` · ${p.vendor.name}` : ''}
+              {p.vendor ? (
+                <>
+                  {' · '}
+                  {p.vendor.id ? (
+                    <Link href={`/vendors/${p.vendor.id}`} className="text-primary hover:underline">
+                      {p.vendor.name}
+                    </Link>
+                  ) : (
+                    p.vendor.name
+                  )}
+                </>
+              ) : null}
               {p.tariffHeading ? ` · HS ${p.tariffHeading.hsCode}` : ''}
             </p>
           </article>
@@ -125,3 +159,5 @@ export default function ProductsPage() {
     </main>
   )
 }
+
+export default withPermission([IMPORTCORE_PERMS.PRODUCTS_READ], ProductsPageContent)

@@ -11,9 +11,15 @@ import {
   nextPurchaseStatuses,
   purchaseStatusLabel,
 } from '@/features/purchases/utils/purchase-status'
+import { withPermission } from '@/features/auth/components/permission-gate'
+import { useCurrentUser } from '@/features/auth/hooks/use-current-user'
+import { IMPORTCORE_PERMS, can } from '@/features/auth/utils/permissions'
 
-export default function PurchaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
+function PurchaseDetailPageContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const { user } = useCurrentUser()
+  const canWrite = can(user, IMPORTCORE_PERMS.PURCHASES_WRITE)
+  const canPay = can(user, IMPORTCORE_PERMS.PURCHASES_REGISTER_PAYMENT)
   const [po, setPo] = useState<PurchaseOrder | null>(null)
   const [balance, setBalance] = useState<PurchaseBalance | null>(null)
   const [loading, setLoading] = useState(true)
@@ -63,7 +69,14 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
       <header className="sticky top-14 z-10 border-b border-border bg-card px-4 py-3">
         <h1 className="font-bold">{po.poNumber}</h1>
         <p className="text-xs text-muted-foreground">
-          {po.vendor?.name} · {purchaseStatusLabel(po.status)}
+          {po.vendor?.id ? (
+            <Link href={`/vendors/${po.vendor.id}`} className="text-primary hover:underline">
+              {po.vendor.name}
+            </Link>
+          ) : (
+            po.vendor?.name
+          )}{' '}
+          · {purchaseStatusLabel(po.status)}
           {po.order && (
             <>
               {' · Pedido '}
@@ -95,7 +108,7 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
           </section>
         )}
 
-        {nextPurchaseStatuses(po.status).length > 0 && (
+        {canWrite && nextPurchaseStatuses(po.status).length > 0 && (
           <div className="flex flex-col gap-2 sm:flex-row">
             {nextPurchaseStatuses(po.status).map((to) => (
               <button
@@ -113,7 +126,7 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
           </div>
         )}
 
-        {!isPurchaseClosed(po.status) && (
+        {canPay && !isPurchaseClosed(po.status) && (
           <PurchasePaymentForm purchaseId={id} onPaid={load} onError={setError} />
         )}
 
@@ -124,3 +137,5 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
     </main>
   )
 }
+
+export default withPermission([IMPORTCORE_PERMS.PURCHASES_READ], PurchaseDetailPageContent)

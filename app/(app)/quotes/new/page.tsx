@@ -17,6 +17,8 @@ import QuoteItemCard, {
   itemCbm,
   type ItemForm,
 } from '@/features/quotes/components/quote-item-card'
+import { withPermission } from '@/features/auth/components/permission-gate'
+import { IMPORTCORE_PERMS } from '@/features/auth/utils/permissions'
 
 const inputCls =
   'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
@@ -39,7 +41,7 @@ function toItem(f: ItemForm): QuoteItemInput {
   }
 }
 
-export default function NewQuotePage() {
+function NewQuotePageContent() {
   const router = useRouter()
   const [items, setItems] = useState<ItemForm[]>([{ ...EMPTY_ITEM }])
   const [products, setProducts] = useState<Product[]>([])
@@ -131,7 +133,7 @@ export default function NewQuotePage() {
       <form onSubmit={submit} className="mx-auto max-w-3xl space-y-4 p-4">
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="mb-3 text-sm font-semibold">Cliente y contenedor</h2>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="col-span-2 flex flex-col gap-1 text-xs">
               Cliente
               <select className={inputCls} value={customerId} onChange={(e) => selectCustomer(e.target.value)}>
@@ -253,3 +255,5 @@ export default function NewQuotePage() {
     </main>
   )
 }
+
+export default withPermission([IMPORTCORE_PERMS.QUOTES_CREATE], NewQuotePageContent)
